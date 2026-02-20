@@ -1,6 +1,7 @@
 import { tool } from 'ai';
 import * as path from 'path';
 import * as fs from 'fs-extra';
+import { glob } from 'glob';
 import { InitializeContextInputSchema, type InitializeContextInput, type RequiredAction } from '../schemas';
 import { FileMapper } from '../../../utils/fileMapper';
 import { DocumentationGenerator } from '../../../generators/documentation/documentationGenerator';
@@ -158,7 +159,7 @@ The AI agent MUST then fill each generated file using the provided context and i
       interface FileInfo {
         path: string;
         relativePath: string;
-        type: 'doc' | 'agent';
+        type: 'doc' | 'skill' | 'agent';
         fillInstructions: string;
       }
       const generatedFiles: FileInfo[] = [];
@@ -175,6 +176,25 @@ The AI agent MUST then fill each generated file using the provided context and i
           });
         }
       }
+
+      if (generateSkills) {
+        const skillsDir = path.join(outputDir, 'skills');
+        if (await fs.pathExists(skillsDir)) {
+          const skillFiles = await glob('**/*.md', { cwd: skillsDir, absolute: true });
+          for (const skillFile of skillFiles) {
+            if (path.basename(skillFile).toLowerCase() === 'readme.md') continue;
+            const relativePath = path.relative(outputDir, skillFile).replace(/\\/g, '/');
+            const skillSlug = path.basename(path.dirname(skillFile));
+            generatedFiles.push({
+              path: skillFile,
+              relativePath,
+              type: 'skill',
+              fillInstructions: getSkillFillInstructions(skillSlug),
+            });
+          }
+        }
+      }
+
       if (scaffoldAgents) {
         const agentsDir = path.join(outputDir, 'agents');
         const agentFiles = await fs.readdir(agentsDir);
@@ -473,5 +493,17 @@ function getAgentFillInstructions(agentType: string): string {
 - Workflow steps for common tasks
 - Best practices and conventions to follow
 - Common pitfalls to avoid`;
+}
+
+/**
+ * Get fill instructions for a skill file based on skill slug
+ */
+function getSkillFillInstructions(skillSlug: string): string {
+  return `Fill this skill (${skillSlug}) with:
+- A clear purpose and when to use it in this codebase
+- Practical, step-by-step workflow the agent should follow
+- Concrete examples tied to this repository structure
+- Pitfalls/anti-patterns to avoid
+- Expected outputs/artifacts and quality checks`;
 }
 
